@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Send to agents</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Send to agents</h1>
+    <span id="who" class="muted"></span>
+    <button id="signin" hidden>Sign in</button>
+    <button id="signout" class="link" hidden>Sign out</button>
+  </header>
+
+  <section id="site-panel" hidden>
+    <label for="site">Site</label>
+    <select id="site"></select>
+    <p id="site-status" class="status"></p>
+    <label for="ttl">Lifetime</label>
+    <select id="ttl"></select>
+    <button id="prepare">Send this site…</button>
+  </section>
+
+  <section id="confirm-panel" hidden>
+    <p>These cookies will be sent (names only; the values never show here):</p>
+    <ul id="names"></ul>
+    <div class="row">
+      <button id="send">Send</button>
+      <button id="cancel" class="link">Cancel</button>
+    </div>
+  </section>
+
+  <section id="result" class="status" hidden></section>
+
+  <section id="sessions-panel" hidden>
+    <div class="row">
+      <button id="list" class="link">Sessions lent to the agents</button>
+      <button id="revoke-this" class="link danger">Revoke this site</button>
+    </div>
+    <table id="sessions" hidden>
+      <thead><tr><th>Site</th><th>Left</th><th>From</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <footer class="muted">Revoking destroys our copy only. The session stays live at the site until you sign out there.</footer>
+</body>
+</html>

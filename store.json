@@ -1,0 +1,9 @@
+{
+  "_comment": "The release pipeline's input for this extension (build.py's PUBLISH HOOK). item_id is the Chrome Web Store item id, filled in after the owner creates the item; visibility is the owner's decision of 2026-11-14 (Private: trusted testers). No credential belongs here.",
+  "name": "owner-session",
+  "tag_prefix": "owner-session-v",
+  "build": "python3 build.py",
+  "zip": "dist/owner-session-{version}.zip",
+  "item_id": null,
+  "visibility": "private"
+}
