@@ -18,14 +18,39 @@
     <label for="site">Site</label>
     <select id="site"></select>
     <p id="site-status" class="status"></p>
+    <fieldset id="domains-box">
+      <legend>Other domains this login needs</legend>
+      <div id="domains"></div>
+      <div class="row">
+        <input id="domain-add" type="text" spellcheck="false" autocomplete="off" placeholder="add one, e.g. example-auth.com">
+        <button id="domain-add-btn" class="link">Add</button>
+      </div>
+      <p class="muted">Tick only where the login lives (a login or SSO domain). They are kept as one entry with this
+        site, and each cookie still goes only to its own domain.</p>
+    </fieldset>
     <label for="ttl">Lifetime</label>
     <select id="ttl"></select>
-    <button id="prepare">Send this site…</button>
+    <div class="row">
+      <button id="prepare">Send this site…</button>
+      <button id="tabs" class="link">Several open tabs…</button>
+    </div>
+  </section>
+
+  <section id="tabs-panel" hidden>
+    <p>Tick the sites to lend. Each one is its own entry, with its own lifetime.</p>
+    <table id="tab-rows">
+      <thead><tr><th></th><th>Site</th><th>Lifetime</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="row">
+      <button id="tabs-review">Review…</button>
+      <button id="tabs-cancel" class="link">Cancel</button>
+    </div>
   </section>
 
   <section id="confirm-panel" hidden>
     <p>These cookies will be sent (names only; the values never show here):</p>
-    <ul id="names"></ul>
+    <div id="names"></div>
     <div class="row">
       <button id="send">Send</button>
       <button id="cancel" class="link">Cancel</button>
@@ -33,6 +58,7 @@
   </section>
 
   <section id="result" class="status" hidden></section>
+  <div id="signout-links"></div>
 
   <section id="sessions-panel" hidden>
     <div class="row">
@@ -43,6 +69,7 @@
       <thead><tr><th>Site</th><th>Left</th><th>From</th><th></th></tr></thead>
       <tbody></tbody>
     </table>
+    <button id="revoke-all" class="danger-solid">Revoke all</button>
   </section>
 
   <footer class="muted">Revoking destroys our copy only. The session stays live at the site until you sign out there.</footer>

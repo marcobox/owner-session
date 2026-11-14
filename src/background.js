@@ -3,17 +3,20 @@
 //
 // ⚠ The token goes to chrome.storage.session only — memory, cleared when the browser closes, readable by this
 //   extension's own pages and never by a content script (there are none, and the access level is pinned below).
-// ⚠ On startup and install, every OPTIONAL host permission still held is dropped: a site's permission exists only
+// ⚠ On startup and install, every OPTIONAL permission still held (site hosts, "tabs") is dropped: a site's permission exists only
 //   between "Send this site…" and the send, and a popup closed mid-way must not leave standing access to a site.
 import { CONFIG } from "./config.js";
 
 chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 
 async function dropStandingSitePermissions() {
-  const fixed = new Set(chrome.runtime.getManifest().host_permissions || []);
-  const { origins = [] } = await chrome.permissions.getAll();
+  const m = chrome.runtime.getManifest();
+  const fixed = new Set(m.host_permissions || []);
+  const optional = new Set(m.optional_permissions || []);       // "tabs": held only while the tab list is read
+  const { origins = [], permissions = [] } = await chrome.permissions.getAll();
   const extra = origins.filter((o) => !fixed.has(o));
-  if (extra.length) await chrome.permissions.remove({ origins: extra });
+  const held = permissions.filter((p) => optional.has(p));
+  if (extra.length || held.length) await chrome.permissions.remove({ origins: extra, permissions: held });
 }
 chrome.runtime.onStartup.addListener(dropStandingSitePermissions);
 chrome.runtime.onInstalled.addListener(dropStandingSitePermissions);

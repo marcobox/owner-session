@@ -30,10 +30,14 @@
     "activeTab",
     "cookies",
     "identity",
+    "scripting",
     "storage"
   ],
   "host_permissions": [
     "https://cookies.home.marcobox.net/*"
+  ],
+  "optional_permissions": [
+    "tabs"
   ],
   "optional_host_permissions": [
     "https://*/*",

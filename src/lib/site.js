@@ -138,3 +138,52 @@ export function remaining(seconds) {
   if (h > 0) return `${h}h${m}m`;
   return m > 0 ? `${m}m` : "<1m";
 }
+
+// ── kubi#549: one login over several domains (A), several tabs in one send (B), sign-out links ───────────────
+
+/** Is `host` the domain `d` or under it (a cookie's domain without its leading dot)? */
+export function within(host, d) {
+  const h = String(host || "").toLowerCase().replace(/^\./, "");
+  const dd = String(d || "").toLowerCase().replace(/^\./, "");
+  return h === dd || h.endsWith("." + dd);
+}
+
+/** The OTHER domains the page at `site` talks to, as the popup offers them for ticking: the registrable guess of
+ *  each host, outside the site, deduplicated, each with the deny pattern that catches it (the server refuses a
+ *  send carrying one, as it refuses the site itself). Hosts come from the page and are untrusted: anything that
+ *  is not a site name is dropped. */
+export function extraDomainCandidates(site, hosts, cfg) {
+  const seen = new Map();
+  for (const h of hosts || []) {
+    const host = typeof h === "string" ? h.toLowerCase().replace(/\.$/, "") : "";
+    if (!host || within(host, site) || /^[0-9.]+$/.test(host) || host.startsWith("[")) continue;
+    const [domain] = siteCandidates(host);
+    if (!domain || siteProblem(domain) !== null || within(site, domain) || seen.has(domain)) continue;
+    seen.set(domain, { domain, denied: cfg ? deniedBy(domain, cfg) : null });
+  }
+  return [...seen.values()].sort((a, b) => a.domain.localeCompare(b.domain));
+}
+
+/** The optional host permissions for several sites at once — one prompt, one gesture. */
+export function originsForAll(sites) {
+  return [...new Set((sites || []).flatMap(originsFor))];
+}
+
+/** The open tabs' sites for the multi-select (B): one row per registrable guess, first tab's title kept. */
+export function tabSites(tabs, cfg) {
+  const rows = new Map();
+  for (const t of tabs || []) {
+    const host = t && t.url ? hostOf(t.url) : null;
+    if (!host) continue;
+    const [s] = siteCandidates(host);
+    if (!s || rows.has(s)) continue;
+    rows.set(s, { site: s, title: String((t && t.title) || "").slice(0, 80), denied: cfg ? deniedBy(s, cfg) : null });
+  }
+  return [...rows.values()].sort((a, b) => a.site.localeCompare(b.site));
+}
+
+/** Where "Sign out at <site>" sends the owner: the site's own front page, in a new tab — revoking our copy does not
+ *  end the session there, and only the site can (its account menu, or its sessions/devices page). */
+export function signOutUrl(site) {
+  return siteProblem(site) === null ? `https://${site}/` : null;
+}
