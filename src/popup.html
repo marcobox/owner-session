@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Send to agents</title>
   <link rel="stylesheet" href="popup.css">
   <script type="module" src="popup.js"></script>
@@ -14,19 +16,22 @@
     <button id="signout" class="link" hidden>Sign out</button>
   </header>
 
+  <main>
   <section id="site-panel" hidden>
     <label for="site">Site</label>
-    <select id="site"></select>
+    <select id="site" aria-describedby="site-status"></select>
     <p id="site-status" class="status"></p>
     <fieldset id="domains-box">
       <legend>Other domains this login needs</legend>
       <div id="domains"></div>
-      <div class="row">
-        <input id="domain-add" type="text" spellcheck="false" autocomplete="off" placeholder="add one, e.g. example-auth.com">
-        <button id="domain-add-btn" class="link">Add</button>
-      </div>
-      <p class="muted">Tick only where the login lives (a login or SSO domain). They are kept as one entry with this
-        site, and each cookie still goes only to its own domain.</p>
+      <label for="domain-add">Add a domain</label>
+      <form id="domain-add-form" class="row">
+        <input id="domain-add" name="domain" type="text" spellcheck="false" autocomplete="off"
+               placeholder="e.g. example-auth.com" aria-describedby="domains-hint">
+        <button id="domain-add-btn" type="submit" class="link">Add</button>
+      </form>
+      <p id="domains-hint" class="muted">Tick only where the login lives (a login or SSO domain). They are kept as one
+        entry with this site, and each cookie still goes only to its own domain.</p>
     </fieldset>
     <label for="ttl">Lifetime</label>
     <select id="ttl"></select>
@@ -39,7 +44,8 @@
   <section id="tabs-panel" hidden>
     <p>Tick the sites to lend. Each one is its own entry, with its own lifetime.</p>
     <table id="tab-rows">
-      <thead><tr><th></th><th>Site</th><th>Lifetime</th></tr></thead>
+      <thead><tr><th scope="col"><span class="visually-hidden">Lend</span></th><th scope="col">Site</th>
+        <th scope="col" id="tabs-lifetime-h">Lifetime</th></tr></thead>
       <tbody></tbody>
     </table>
     <div class="row">
@@ -57,7 +63,7 @@
     </div>
   </section>
 
-  <section id="result" class="status" hidden></section>
+  <p id="result" class="status" role="status"></p>
   <div id="signout-links"></div>
 
   <section id="sessions-panel" hidden>
@@ -66,11 +72,13 @@
       <button id="revoke-this" class="link danger">Revoke this site</button>
     </div>
     <table id="sessions" hidden>
-      <thead><tr><th>Site</th><th>Left</th><th>From</th><th></th></tr></thead>
+      <thead><tr><th scope="col">Site</th><th scope="col">Left</th><th scope="col">From</th>
+        <th scope="col"><span class="visually-hidden">Revoke</span></th></tr></thead>
       <tbody></tbody>
     </table>
     <button id="revoke-all" class="danger-solid">Revoke all</button>
   </section>
+  </main>
 
   <footer class="muted">Revoking destroys our copy only. The session stays live at the site until you sign out there.</footer>
 </body>

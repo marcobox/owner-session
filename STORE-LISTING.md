@@ -50,7 +50,7 @@ Lend the user's existing login on websites the user chooses to the user's own se
 | `cookies` | The extension's single purpose is to send the chosen site's login cookies to the user's own server. Cookies are read only for the site the user chose, only at the moment of sending, and their values are never stored or displayed. |
 | `identity` | To sign the user in to their own identity provider (OpenID Connect authorization code with PKCE via chrome.identity.launchWebAuthFlow), so the user's server can verify that the request comes from its owner. |
 | `storage` | To keep the short-lived (15-minute) sign-in token in chrome.storage.session, which is held in memory and cleared when the browser closes. Nothing is written to disk. |
-| `tabs` (optional) | Requested only when the user clicks "Several open tabs…", to list the open tabs' addresses so the user can tick the sites to lend; removed again as soon as the list is read. Never held otherwise. |
+| `tabs` (optional) | Requested only when the user clicks "Several open tabs…", to list the open tabs' addresses and titles so the user can tick the sites to lend (a title is shown in the popup, never sent); removed again as soon as the list is read. Never held otherwise. |
 | Host permissions | The fixed host is the user's own server, the only place the extension sends anything. The optional host permissions (`https://*/*`, `http://*/*`) are requested at the moment the user clicks to send, for exactly the sites and domains the user ticked, so the extension can read their cookies, and are removed again immediately after. |
 
 - **Remote code**: No. Every script is in the package; the CSP allows only `'self'`.
@@ -60,10 +60,11 @@ Lend the user's existing login on websites the user chooses to the user's own se
 
 ## Distribution
 
-Visibility **Private**; Account → **Trusted testers**: the owner's own Google account. All regions; free.
+Visibility **Unlisted** (owner, 2026-11-18; was Private): Brave never updates a Private item, and the owner's browser is
+Brave — wiki `entities/owner-session-vault.md`. All regions; free.
 
 ## Test instructions
 
 ```text
-This extension works only with its developer's private, self-hosted server, which is not reachable from the internet, and it is distributed privately to the developer's own account (Private visibility, trusted testers). No test account can be provided: signing in requires the developer's own identity provider with multi-factor authentication. Without the server, the popup shows "Sign in", and signing in fails because the identity provider cannot be reached; no data is collected or sent anywhere in that state.
+This extension works only with its developer's private, self-hosted server, which is not reachable from the internet, and it is distributed as an unlisted item for the developer's own use. No test account can be provided: signing in requires the developer's own identity provider with multi-factor authentication. Without the server, the popup shows "Sign in", and signing in fails because the identity provider cannot be reached; no data is collected or sent anywhere in that state.
 ```

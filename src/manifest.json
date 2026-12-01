@@ -44,6 +44,6 @@
     "http://*/*"
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src https://cookies.home.marcobox.net"
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src https://cookies.home.marcobox.net; require-trusted-types-for 'script'; trusted-types 'none'"
   }
 }

@@ -1,6 +1,6 @@
 # Privacy policy — Send to agents (owner session)
 
-*Effective 2026-11-14; revised 2026-11-14 for several domains per login, several sites per send, and Revoke all. Applies to the browser extension "Send to agents — owner session" (source:
+*Effective 2026-11-14; revised 2026-11-14 for several domains per login, several sites per send, and Revoke all; revised 2026-12-01 to name the open tabs' titles, which the tab list has always read and now shows. Applies to the browser extension "Send to agents — owner session" (source:
 <https://github.com/marcobox/owner-session>).*
 
 **In one sentence:** when you click to send, the extension sends the login cookies of the sites (and the domains
@@ -24,8 +24,9 @@ When you click **Send this site…** (or **Several open tabs…**) for the sites
 - **The address of the current tab** is read when you open the extension, to know which site you mean, and the
   **host names that page loaded from** are read once, in that page, so the popup can offer the other domains
   its login may need. Only host names; no page content.
-- **The addresses of your open tabs** are read only when you click **Several open tabs…**, to list them for you
-  to tick. The permission for that is removed as soon as the list is read.
+- **The addresses and titles of your open tabs** are read only when you click **Several open tabs…**, to list
+  them for you to tick; a tab's title is shown under its site, in the extension's own window, and is never sent.
+  The permission for that is removed as soon as the list is read.
 - **A sign-in token** from your own identity provider (OpenID Connect, authorization code with PKCE) is kept
   in the browser's session storage, which is in memory only and cleared when the browser closes. It lasts 15
   minutes.

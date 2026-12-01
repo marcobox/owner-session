@@ -40,6 +40,49 @@ export async function releaseEntries(chromeApi, entries) {
   await chromeApi.permissions.remove({ origins: originsForAll(entries.flatMap(entryDomains)) });
 }
 
+// ── a permission prompt that closes the popup (2026-11-15) ───────────────────────────────────────────────────
+// On Brave for Linux the prompt took focus and CLOSED the popup on the owner's first Prepare: confirm() died with
+// it, nothing was sent, and the grant stayed held until the browser restarted. So the entries are remembered
+// (chrome.storage.session: memory, this extension only) before the prompt. A popup opened soon after, with the
+// grant held, resumes at the confirm panel with no second prompt; an expired or ungranted one gives the grant back.
+
+const PREPARING = "preparing";
+export const RESUME_WINDOW_MS = 5 * 60 * 1000;
+
+export async function rememberPreparing(chromeApi, entries, now = Date.now()) {
+  await chromeApi.storage.session.set({ [PREPARING]: { entries, at: now } });
+}
+
+export async function forgetPreparing(chromeApi) {
+  await chromeApi.storage.session.remove(PREPARING);
+}
+
+/** At popup open: the entries a prompt closed the popup on, when their grant is held and fresh; else null, and
+ *  any site permission left standing (from that prompt, or any other) is given back. Taken once, either way. */
+export async function takePreparing(chromeApi, now = Date.now()) {
+  const { [PREPARING]: p } = await chromeApi.storage.session.get(PREPARING);
+  await forgetPreparing(chromeApi);
+  const entries = p && Array.isArray(p.entries) ? p.entries : [];
+  const age = p && typeof p.at === "number" ? now - p.at : -1;
+  if (entries.length && age >= 0 && age < RESUME_WINDOW_MS
+      && await chromeApi.permissions.contains({ origins: originsForAll(entries.flatMap(entryDomains)) })) {
+    return entries;
+  }
+  await dropStandingSitePermissions(chromeApi);
+  return null;
+}
+
+/** Every optional permission still held (site hosts, "tabs"), given back — the manifest's fixed ones stay. */
+export async function dropStandingSitePermissions(chromeApi) {
+  const m = chromeApi.runtime.getManifest();
+  const fixed = new Set(m.host_permissions || []);
+  const optional = new Set(m.optional_permissions || []);
+  const { origins = [], permissions = [] } = await chromeApi.permissions.getAll();
+  const extra = origins.filter((o) => !fixed.has(o));
+  const held = permissions.filter((x) => optional.has(x));
+  if (extra.length || held.length) await chromeApi.permissions.remove({ origins: extra, permissions: held });
+}
+
 async function cookiesOf(chromeApi, domain) {
   return (await chromeApi.cookies.getAll({ domain })).filter((c) => within(c.domain, domain));
 }

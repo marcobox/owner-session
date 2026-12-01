@@ -10,14 +10,18 @@
 // ⚠ After EVERY revoke the popup says the session is still live at the site, with a "Sign out at <site>" link for
 //   each domain of the entry: our copy is gone, the site's session is not.
 import { call, clearToken, getToken } from "./lib/api.js";
-import { askForEntries, entryCookies, openTabs, pageHosts, readNames, releaseEntries } from "./lib/send.js";
 import {
-  deniedBy, deviceLabel, extraDomainCandidates, hostOf, remaining, signOutUrl, siteCandidates, siteProblem,
-  tabSites, ttlChoices, within,
+  askForEntries, entryCookies, forgetPreparing, openTabs, pageHosts, readNames, releaseEntries, rememberPreparing,
+  takePreparing,
+} from "./lib/send.js";
+import {
+  checkQueries, deniedOf, deviceLabel, extraDomainCandidates, hostOf, remaining, signOutUrl, siteCandidates,
+  siteProblem, tabSites, ttlChoices, within,
 } from "./lib/site.js";
 
 const $ = (id) => document.getElementById(id);
-let config = null;          // the intake's /v1/config: deny list and lifetimes, the ones the server enforces
+let config = null;          // the intake's /v1/config: the lifetimes the server enforces
+const verdicts = new Map(); // site -> the deny pattern the intake named, or null — asked of /v1/check (kubi#559)
 let tab = null;             // the active tab: {id, host}
 let hosts = [];             // the hosts the active page loaded from (A's candidates)
 let pending = [];           // the entries on the confirm panel: [{site, ttl, domains}]
@@ -27,9 +31,8 @@ function show(id, on) { $(id).hidden = !on; }
 
 function say(text, kind = "") {
   const r = $("result");
-  r.textContent = text;
+  r.textContent = text;           // a role="status" live region, never hidden: an empty one shows nothing
   r.className = `status ${kind}`;
-  r.hidden = !text;
   if (!text) $("signout-links").replaceChildren();
 }
 
@@ -71,10 +74,26 @@ function domainRow(domain, denied, checked = false) {
     el("label", { htmlFor: id, textContent: denied ? `${domain} — default-denied (${denied})` : domain }));
 }
 
-function renderDomains(extraTyped = []) {
+/** Ask the intake which of `sites` are denied, for those not asked yet. The popup has no matcher: a site it could
+ *  not ask about is shown as not denied, and the server still refuses it at the send. */
+async function check(sites) {
+  for (const q of checkQueries(sites.filter((x) => !verdicts.has(x)))) {
+    const r = await call(`/v1/check?${q}`);
+    if (!r.ok) {
+      say(`Could not ask the intake which sites are denied (${r.body.error || `HTTP ${r.status}`}); it still refuses a denied one.`, "bad");
+      return false;
+    }
+    for (const v of r.body.verdicts || []) verdicts.set(v.site, v.denied_by || null);
+  }
+  return true;
+}
+
+async function renderDomains(extraTyped = []) {
   const site = $("site").value;
   const keep = new Set(tickedDomains());
-  const cands = extraDomainCandidates(site, [...hosts, ...extraTyped], config);
+  const all = [...hosts, ...extraTyped];
+  await check(extraDomainCandidates(site, all, null).map((c) => c.domain));
+  const cands = extraDomainCandidates(site, all, verdicts);
   $("domains").replaceChildren(...(cands.length ? cands.map((c) => domainRow(c.domain, c.denied, keep.has(c.domain)))
     : [el("p", { className: "muted", textContent: "This page loads from no other domain. Add one below if its login lives elsewhere." })]));
 }
@@ -83,26 +102,28 @@ function tickedDomains() {
   return [...$("domains").querySelectorAll("input[type=checkbox]:checked")].map((i) => i.value);
 }
 
-function addDomain() {
+async function addDomain() {
   const raw = $("domain-add").value.trim().toLowerCase();
   const host = hostOf(/^https?:\/\//.test(raw) ? raw : `https://${raw}/`);
   const [d] = host ? siteCandidates(host) : [];
   const site = $("site").value;
   if (!d || siteProblem(d)) return say(`${raw || "(empty)"} is not a domain name.`, "bad");
   if (within(d, site) || within(site, d)) return say(`${d} is ${site} itself — its cookies are already included.`);
-  const pattern = deniedBy(d, config);
+  await check([d]);
+  const pattern = deniedOf(d, verdicts);
   if (pattern) return say(`${d} is default-denied (${pattern}); the server refuses an entry that includes it.`, "bad");
   say("");
-  renderDomains([d]);
+  await renderDomains([d]);
   const box = $("domains").querySelector(`input[value="${CSS.escape(d)}"]`);
   if (box) box.checked = true;
   $("domain-add").value = "";
 }
 
-function refreshSiteStatus() {
+async function refreshSiteStatus() {
   const site = $("site").value;
   const status = $("site-status");
-  const pattern = config ? deniedBy(site, config) : null;
+  await check([...$("site").options].map((o) => o.value));   // every candidate in the picker, in one call
+  const pattern = deniedOf(site, verdicts);
   $("prepare").disabled = !!pattern;
   $("revoke-this").disabled = !site;
   if (pattern) {
@@ -112,7 +133,7 @@ function refreshSiteStatus() {
     status.textContent = "";
     status.className = "status";
   }
-  renderDomains();
+  await renderDomains();
 }
 
 async function render() {
@@ -149,14 +170,23 @@ async function render() {
   hosts = await pageHosts(chrome, tab.id);       // under activeTab: the page this popup was opened on, only
   fill($("site"), sites, sites[0]);
   show("site-panel", true);
-  refreshSiteStatus();
+  await refreshSiteStatus();
 }
 
 // ── the confirm panel, for one entry or several ────────────────────────────────────────────────────────────
 
 async function confirm(entries) {
-  // Must run first inside the click: a permission prompt needs a user gesture.
-  if (!(await askForEntries(chrome, entries))) return say("No permission to read those cookies — nothing was sent.", "bad");
+  // Must run first inside the click: a permission prompt needs a user gesture. Remembered first, because on some
+  // browsers the prompt closes this popup (lib/send.js → takePreparing).
+  await rememberPreparing(chrome, entries);
+  const granted = await askForEntries(chrome, entries);
+  await forgetPreparing(chrome);
+  if (!granted) return say("No permission to read those cookies — nothing was sent.", "bad");
+  await showConfirm(entries);
+}
+
+/** The confirm panel for entries whose permission is held: names only, never a value. */
+async function showConfirm(entries) {
   askedFor = entries;
   const read = [];
   for (const e of entries) read.push({ entry: e, ...(await readNames(chrome, e)) });
@@ -240,15 +270,22 @@ async function chooseTabs() {
   say("");
   const tabs = await openTabs(chrome);           // asks for "tabs" in this click, drops it after the read
   if (tabs === null) return say("No permission to list the open tabs — nothing was read.", "bad");
-  const rows = tabSites(tabs, config);
-  if (!rows.length) return say("No open tab is a website with a name.");
+  if (!tabSites(tabs, null).length) return say("No open tab is a website with a name.");
+  await check(tabSites(tabs, null).map((r) => r.site));
+  const rows = tabSites(tabs, verdicts);
   const ttls = ttlChoices(config);
-  $("tab-rows").querySelector("tbody").replaceChildren(...rows.map((row) => {
-    const ttl = el("select", { className: "ttl" });
+  $("tab-rows").querySelector("tbody").replaceChildren(...rows.map((row, i) => {
+    const ttl = el("select", { className: "ttl", "aria-labelledby": `tabs-lifetime-h tab-site-${i}` });
     fill(ttl, ttls, ttls.includes(config.default_ttl) ? config.default_ttl : ttls[0]);
+    // the tab's page title is SHOWN, under the site (a `title` tooltip is unreachable by keyboard and touch), and
+    // describes the checkbox — the label stays the site, so the lifetime select's name stays short
+    const page = row.title && row.title !== row.site ? row.title : "";
     return el("tr", {},
-      el("td", {}, el("input", { type: "checkbox", value: row.site, disabled: !!row.denied })),
-      el("td", { textContent: row.denied ? `${row.site} — default-denied` : row.site, title: row.title }),
+      el("td", {}, el("input", { type: "checkbox", id: `tab-${i}`, value: row.site, disabled: !!row.denied,
+                                 ...(page ? { "aria-describedby": `tab-page-${i}` } : {}) })),
+      el("td", {}, el("label", { htmlFor: `tab-${i}`, id: `tab-site-${i}`,
+                                 textContent: row.denied ? `${row.site} — default-denied` : row.site }),
+        ...(page ? [el("span", { className: "sub", id: `tab-page-${i}`, textContent: page })] : [])),
       el("td", {}, ttl));
   }));
   show("site-panel", false);
@@ -302,12 +339,14 @@ async function list(announce = true) {
   if (!r.ok) return say(r.body.error || `the intake answered HTTP ${r.status}`, "bad");
   const rows = r.body.sessions || [];
   $("sessions").querySelector("tbody").replaceChildren(...rows.map((s) => {
-    const name = s.domains && s.domains.length ? `${s.site} (+${s.domains.length})` : s.site;
+    // the entry's other domains are SHOWN, under the site — not counted with the names left to a tooltip
+    const more = s.domains && s.domains.length ? [el("span", { className: "sub", textContent: `+ ${s.domains.join(", ")}` })] : [];
     return el("tr", {},
-      el("td", { textContent: name, title: [s.site, ...(s.domains || [])].join(", ") }),
+      el("td", {}, s.site, ...more),
       el("td", { textContent: s.live ? remaining(s.expires_in_s) : "EXPIRED" }),
       el("td", { textContent: s.source }),
-      el("td", {}, el("button", { className: "link danger", textContent: "Revoke", on: { click: () => revoke(s.site) } })));
+      el("td", {}, el("button", { className: "link danger", textContent: "Revoke", "aria-label": `Revoke ${s.site}`,
+                                  on: { click: () => revoke(s.site) } })));
   }));
   show("sessions", rows.length > 0);
   if (!rows.length && announce) say("No sessions are lent to the agents.");
@@ -321,8 +360,9 @@ $("signin").addEventListener("click", async () => {
 });
 $("signout").addEventListener("click", async () => { await clearToken(); await render(); });
 $("site").addEventListener("change", refreshSiteStatus);
-$("domain-add-btn").addEventListener("click", addDomain);
-$("domain-add").addEventListener("keydown", (e) => { if (e.key === "Enter") addDomain(); });
+// Enter or the Add button: the form's own submission, never a keydown handler — the browser does not submit on the
+// Enter that confirms an IME composition, so a half-composed domain is never added.
+$("domain-add-form").addEventListener("submit", (e) => { e.preventDefault(); addDomain(); });
 $("prepare").addEventListener("click", prepare);
 $("tabs").addEventListener("click", chooseTabs);
 $("tabs-review").addEventListener("click", reviewTabs);
@@ -333,4 +373,14 @@ $("list").addEventListener("click", () => list());
 $("revoke-this").addEventListener("click", () => revoke($("site").value));
 $("revoke-all").addEventListener("click", revokeAll);
 
-render();
+// At open: resume a Prepare whose permission prompt closed the popup, or give back any grant left standing.
+(async () => {
+  const resumed = await takePreparing(chrome);
+  await render();
+  if (resumed && !$("site-panel").hidden) {
+    await showConfirm(resumed);
+    if (!$("confirm-panel").hidden) say("Picked up where the permission prompt closed this popup — check the names, then Send.");
+  } else if (resumed) {
+    await releaseEntries(chrome, resumed);      // signed out meanwhile: nothing to resume into
+  }
+})();

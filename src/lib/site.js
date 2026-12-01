@@ -1,10 +1,9 @@
 // Pure logic for the popup — no chrome.*, no network — so tests/site.test.mjs runs it under node.
 //
-// ⚠ THE SERVER IS THE ENFORCER. Everything here is the popup's courtesy: it greys out a denied site and offers
-//   only lifetimes the server will take. The deny list itself comes from the intake (/v1/config), which reads the
-//   fetch-broker policy file; the matcher below is the intake's (images/owner-intake/policy.py), which is
-//   session-send's (tools/baoctl/session.go), which is Python's fnmatchcase. tests/site.test.mjs checks it
-//   against the same corpus the intake's suite checks against the real policy file.
+// ⚠ THE SERVER IS THE ENFORCER, AND THE ONLY MATCHER. The popup greys out what the intake's GET /v1/check says is
+//   denied — decided by the broker's policy.py, the code every send passes (kubi#559) — and holds no copy of the
+//   deny list or of its glob rules. `verdicts` below is that answer: a Map of site -> the pattern that denies it,
+//   or null. It only offers lifetimes /v1/config says the server takes; the server checks the ttl again.
 
 // Public suffixes of two labels the owner is likely to meet. Not the whole Public Suffix List, deliberately: the
 // guess only picks the DEFAULT in the site picker, and the owner can choose any other suffix of the host there.
@@ -53,42 +52,19 @@ export function siteProblem(site) {
   return null;
 }
 
-/** Python's fnmatch.translate (the broker's matcher), as a RegExp — a port of baoctl's fnmatchRegexp. */
-export function fnmatchRegExp(pat) {
-  let out = "";
-  let i = 0;
-  const n = pat.length;
-  while (i < n) {
-    const c = pat[i++];
-    if (c === "*") out += "[\\s\\S]*";
-    else if (c === "?") out += "[\\s\\S]";
-    else if (c === "[") {
-      let j = i;
-      if (j < n && pat[j] === "!") j++;
-      if (j < n && pat[j] === "]") j++;
-      while (j < n && pat[j] !== "]") j++;
-      if (j >= n) { out += "\\["; continue; }
-      let stuff = pat.slice(i, j).replace(/\\/g, "\\\\");
-      i = j + 1;
-      if (stuff.startsWith("!")) stuff = "^" + stuff.slice(1);
-      else if (stuff.startsWith("^") || stuff.startsWith("[")) stuff = "\\" + stuff;
-      out += "[" + stuff + "]";
-    } else out += c.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+/** The /v1/check query strings for `sites`: each site once, at most `max` per call (the intake's MAX_CHECK). */
+export function checkQueries(sites, max = 50) {
+  const uniq = [...new Set((sites || []).filter((x) => typeof x === "string" && x))];
+  const out = [];
+  for (let i = 0; i < uniq.length; i += max) {
+    out.push(uniq.slice(i, i + max).map((x) => `site=${encodeURIComponent(x)}`).join("&"));
   }
-  return new RegExp("^(?:" + out + ")$");
+  return out;
 }
 
-/** The deny pattern that catches `site` (as the site and as www.<site>), or null; allow_denied is exact. */
-export function deniedBy(site, cfg) {
-  if ((cfg.allow_denied || []).includes(site)) return null;
-  for (const pat of cfg.deny || []) {
-    const re = fnmatchRegExp(pat);
-    const bare = pat.startsWith("*.") ? fnmatchRegExp(pat.slice(2)) : null;
-    for (const host of [site, `www.${site}`]) {
-      if (re.test(host) || (bare && bare.test(host))) return pat;
-    }
-  }
-  return null;
+/** The deny pattern the intake named for `site`, or null — including when it was not asked (the server decides). */
+export function deniedOf(site, verdicts) {
+  return (verdicts && verdicts.get(site)) || null;
 }
 
 const UNIT = { s: 1, m: 60, h: 3600, d: 86400 };
@@ -149,17 +125,17 @@ export function within(host, d) {
 }
 
 /** The OTHER domains the page at `site` talks to, as the popup offers them for ticking: the registrable guess of
- *  each host, outside the site, deduplicated, each with the deny pattern that catches it (the server refuses a
- *  send carrying one, as it refuses the site itself). Hosts come from the page and are untrusted: anything that
- *  is not a site name is dropped. */
-export function extraDomainCandidates(site, hosts, cfg) {
+ *  each host, outside the site, deduplicated, each with the deny pattern the intake named for it (the server
+ *  refuses a send carrying one, as it refuses the site itself). Hosts come from the page and are untrusted:
+ *  anything that is not a site name is dropped. */
+export function extraDomainCandidates(site, hosts, verdicts) {
   const seen = new Map();
   for (const h of hosts || []) {
     const host = typeof h === "string" ? h.toLowerCase().replace(/\.$/, "") : "";
     if (!host || within(host, site) || /^[0-9.]+$/.test(host) || host.startsWith("[")) continue;
     const [domain] = siteCandidates(host);
     if (!domain || siteProblem(domain) !== null || within(site, domain) || seen.has(domain)) continue;
-    seen.set(domain, { domain, denied: cfg ? deniedBy(domain, cfg) : null });
+    seen.set(domain, { domain, denied: deniedOf(domain, verdicts) });
   }
   return [...seen.values()].sort((a, b) => a.domain.localeCompare(b.domain));
 }
@@ -170,14 +146,14 @@ export function originsForAll(sites) {
 }
 
 /** The open tabs' sites for the multi-select (B): one row per registrable guess, first tab's title kept. */
-export function tabSites(tabs, cfg) {
+export function tabSites(tabs, verdicts) {
   const rows = new Map();
   for (const t of tabs || []) {
     const host = t && t.url ? hostOf(t.url) : null;
     if (!host) continue;
     const [s] = siteCandidates(host);
     if (!s || rows.has(s)) continue;
-    rows.set(s, { site: s, title: String((t && t.title) || "").slice(0, 80), denied: cfg ? deniedBy(s, cfg) : null });
+    rows.set(s, { site: s, title: String((t && t.title) || "").slice(0, 80), denied: deniedOf(s, verdicts) });
   }
   return [...rows.values()].sort((a, b) => a.site.localeCompare(b.site));
 }

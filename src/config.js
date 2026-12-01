@@ -4,7 +4,7 @@
 // clientId is a PUBLIC OIDC client's id (authentik application `owner-sessions`, kubi
 // cluster/apps/authentik/blueprints/apps/owner-sessions.yaml): not a secret, and there is no secret anywhere in
 // this bundle. Sign-in is authorization code + PKCE through chrome.identity.launchWebAuthFlow; the code is
-// exchanged by the intake (images/owner-intake/server.py explains why it cannot be exchanged from here).
+// exchanged by the intake (images/fetch-broker/owner-intake/server.py explains why it cannot be exchanged from here).
 export const CONFIG = Object.freeze({
   intake: "https://cookies.home.marcobox.net",
   authorizeUrl: "https://authentik.home.marcobox.net/application/o/authorize/",
